@@ -1,89 +1,121 @@
-# RoleReady AI: Product Requirements Document
 
-**Type:** Final year project
-**Date:** 12 December 2026
-**Status:** Draft, not yet checked against the code
+# RoleReady AI — 
+ 
+ **Category:** AI Mock Interview & Resume Feedback Platform  
+**Stack:** Python, Streamlit, SQLite, pypdf, Groq (OpenAI-compatible API), Beyond Presence API
 
-## 1. Problem
-Students get little interview practice and rarely learn why an answer was weak or what their resume is missing.
+---
 
-## 2. Goal
-A Python web app that interviews a student based on their resume and target role, then gives useful feedback.
+## 1. Overview
 
-## 3. Users
-- **Student:** creates an account, practises and reads the scorecard.
-- **Visitor (HR or examiner):** tries the whole project in one click, without an account.
+### Problem Statement
+Job seekers preparing for technical and behavioral interviews often struggle to bridge the gap between what is written on their resume and what interviewers actually ask. Traditional preparation lacks:
+- Personalized questions grounded in the candidate's own resume and target role.
+- Immediate, structured feedback explaining *why* an answer was weak and *how* to improve it.
+- Visibility into role-specific skill gaps before the real interview.
 
-## 4. User flow
-1. Landing page
-2. Create account, Log in, or Try Demo
-3. Dashboard: enter name and role
-4. Upload resume (PDF)
-5. AI reads the resume
-6. Choose video or text interview
-7. 5-minute interview with Sadie
-8. Scorecard
+### Product Goal
+RoleReady AI is a web application that parses a candidate's PDF resume, generates tailored interview questions for a chosen role, conducts either a structured **text interview** or a **live AI video interview** with **Sadie** (the AI interviewer), and delivers a detailed **scorecard** with per-question feedback, skill gaps, and progress tracking.
 
-## 5. Features
+---
 
-| ID | Feature | It is done when |
+## 2. Target Users
+
+- **Registered Candidates:** Create an account, practice across roles and modes, and track historical scores and recent sessions on their personal dashboard.
+- **Guest / Demo Visitors:** Launch a full practice flow in one click via **Try Demo** without registration; demo sessions run in isolated in-memory state and are never persisted to the database.
+
+---
+
+## 3. End-to-End User Flow
+
+1. **Landing Page:** Product overview, sample scorecard preview, feature breakdown, FAQ, and entry points (**Log in**, **Create account**, **Try Demo**).
+2. **Authentication / Demo Entry:** Register with email and password, log in, or enter via one-click demo mode.
+3. **Dashboard:** View completed interview count, average score, latest score, and recent sessions; enter candidate name and target role.
+4. **Resume Upload & Analysis:** Upload a text-based PDF resume, preview extracted text, and run AI profile analysis.
+5. **Interview Setup:** Choose **Experience level** (`Entry level`, `Junior`, `Mid-level`, `Senior`), **Difficulty** (`Easy`, `Medium`, `Hard`), and **Interview focus** (`Mixed`, `Technical`, `Behavioral`), then launch **Text interview** or **AI video interview**.
+6. **Interview Session:**
+   - **Text Mode:** 5-minute countdown timer, 5 tailored questions asked sequentially in a chat interface, `"Sadie is typing..."` transition between turns, highlighted `NEW QUESTION` indicator, and instant per-answer scoring (`0–100`) and feedback.
+   - **Video Mode:** Live Beyond Presence avatar room with camera/microphone support, 3-minute session limit synchronized to the actual conversation start timestamp, option to switch to text mode, and one-click **Finish interview and view feedback**.
+7. **Scorecard:** Displays overall score (`0–100`), resume skills to strengthen, and expandable per-question answer, feedback, and improvement notes.
+
+---
+
+## 4. Functional Requirements
+
+| ID | Feature | Requirement & Acceptance Criteria |
 |---|---|---|
-| F1 | Landing page | Create Account, Log in, Try Demo and Go to dashboard buttons open the right page |
-| F2 | Create account | A new user can register, and a repeated email is rejected |
-| F3 | Login | Only the correct email and password get in |
-| F4 | Try Demo | One click from the landing or login page opens the project |
-| F5 | Resume upload | Text is read from a text-based PDF, with a clear error otherwise |
-| F6 | Text interview | Sadie asks one question at a time and shows "Sadie is typing..." for 1 to 2 seconds |
-| F7 | Video interview | Sadie appears as the Beyond Presence Yurura avatar |
-| F8 | Scorecard | Shows a score, feedback on every answer, missing resume skills and one project to build next |
+| **F1** | **Landing & Navigation** | Clear value proposition, anchor navigation (`How It Works`, `Features`, `Your Results`, `FAQ`), and working entry actions (**Log in**, **Create account**, **Try Demo**). |
+| **F2** | **User Registration** | Validate non-empty name, email format, and password ($\ge 8$ characters with confirmation). Reject duplicate emails (case-insensitive) and store salted password hashes. |
+| **F3** | **Authentication & Session Isolation** | Verify credentials against stored hashes. Logging out or starting a demo clears all prior session state (role, resume, answers, active video agents). |
+| **F4** | **One-Click Demo Mode** | Allow instant access without an account while preventing any read/write access to registered users' database records. |
+| **F5** | **PDF Resume Parsing** | Extract text from text-based PDFs (capped at 20,000 characters via `pypdf`). Reject corrupted or image-only scanned PDFs with clear error guidance. |
+| **F6** | **Resume Profile Extraction** | Analyze extracted resume text against the target role to produce a concise summary, detected skills, missing skills, and a recommended portfolio project. |
+| **F7** | **Text Interview Experience** | Generate 5 tailored questions, show `"Sadie is typing..."` before each follow-up question, visually distinguish the current `NEW QUESTION`, score answers (`0–100`), and allow early completion after at least 1 answer. |
+| **F8** | **Live Video Interview** | Verify remaining video quota ($\ge 180\text{s}$), provision a temporary Beyond Presence interviewer agent, sync the session timer to the live conversation start, support fallback to text mode, and clean up the temporary agent immediately upon finishing. |
+| **F9** | **Resilient AI Fallbacks** | Gracefully fall back to deterministic local heuristics (keyword extraction, default role-aware question set, heuristic answer scoring) if the LLM API is unconfigured, unreachable, or returns malformed JSON. |
+| **F10** | **Scorecard & Persistence** | Render overall score, missing resume skills, and per-answer breakdown; persist completed sessions to SQLite for signed-in users. |
+| **F11** | **Practice Dashboard** | Display completed session count, average score, latest score, and the 5 most recent sessions scoped strictly to the signed-in user. |
 
-## 6. Design
-- Blue and white, with the same fonts and style on every page
-- A clean top bar with account options, and no sidebar
-- Professional icons and a real-looking avatar for Sadie
-- The name "RoleReady AI" on every screen
+---
 
-## 7. Technology
+## 5. Non-Functional Requirements
 
-| Part | Tool |
+### Security & Privacy
+- **Password Hashing:** Salted `PBKDF2-HMAC-SHA256` (16-byte random salt, 200,000 iterations) with constant-time digest comparison (`secrets.compare_digest`).
+- **Database Safety:** Parameterized SQL queries across all SQLite operations to prevent SQL injection.
+- **Output Safety:** HTML escaping (`html.escape`) on dynamic user and AI strings injected into custom HTML blocks.
+- **Secret Hygiene:** API keys (`GROQ_API_KEY`, `BEYOND_PRESENCE_API_KEY`) loaded from `.env` or `st.secrets`, excluded from version control via `.gitignore`, and redacted from external API error details.
+- **Ephemeral Resume Handling:** Uploaded resume text remains in active session memory only and is not stored in the database.
+
+### Reliability & UX
+- **Unified Design:** Consistent blue-and-white interface with custom CSS (`styles.css`), no sidebar clutter, and responsive layout.
+- **Graceful Error Handling:** Video provider errors (`401`, `402` quota, `429` concurrency, timeouts, insufficient minutes) display clear guidance while keeping text mode available.
+- **Resource Cleanup:** Temporary Beyond Presence agents are deleted on interview completion, mode switch, logout, and demo reset.
+
+---
+
+## 6. Technical Architecture
+
+| Layer | Module(s) | Responsibility |
+|---|---|---|
+| **UI & State Routing** | `app.py`, `styles.css` | Streamlit multi-page state router, live `@st.fragment` timers, forms, and scorecard rendering. |
+| **Configuration** | `config.py`, `.env.example` | Environment variable loading (`GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_BASE_URL`, `BEYOND_PRESENCE_API_KEY`). |
+| **Resume Processing** | `pdf_reader.py` | Text-based PDF validation and extraction via `pypdf`. |
+| **AI Services** | `ai_service.py` | Groq LLM calls (`response_format={"type": "json_object"}`), schema normalization, and local fallbacks. |
+| **Video Interview** | `beyond_presence.py` | Beyond Presence REST client (`/usage`, `/external-apis`, `/agents`, `/conversations`, `/messages`, `DELETE /agents/{id}`). |
+| **Persistence** | `database.py` | SQLite initialization (`users`, `interviews`), authentication, and user-scoped statistics. |
+| **Automated Tests** | `tests/` | Unit and Streamlit `AppTest` coverage for database, AI normalization, Beyond Presence client, and UI state transitions. |
+
+### Database Schema (`roleready.db`)
+- **`users`**: `id` (PK), `name`, `email` (`UNIQUE`), `password_hash`, `created_at`
+- **`interviews`**: `id` (PK), `user_id` (FK → `users.id`), `target_role`, `interview_mode`, `overall_score`, `answers_json`, `created_at`
+
+---
+
+## 7. Risks & Mitigations
+
+| Risk | Mitigation |
 |---|---|
-| Language | Python |
-| Interface | Streamlit |
-| LLM | Groq API |
-| Video avatar | Beyond Presence API |
-| Resume reading | A PDF text library such as pypdf |
-| Accounts | A database such as SQLite |
+| **Video provider quota or concurrency limits** | Check `/usage` before launching (`>= 180s`), enforce a 3-minute session cap, delete agents immediately on finish/exit, and keep text mode available. |
+| **LLM rate limits, downtime, or malformed JSON** | Validate and normalize parsed JSON fields with type-safe defaults and deterministic local fallbacks. |
+| **Scanned image-only PDF resumes** | Detect empty extracted text and return an actionable `ResumePDFError` prompting for a text-based PDF. |
+| **Multi-turn voice transcripts** | Merge consecutive user utterances per interviewer turn before scoring so partial spoken responses are not lost. |
 
-## 8. Data and security
-- Passwords are stored only as salted hashes.
-- API keys stay in `.env` and are never uploaded to GitHub.
-- Users are told that resume data is sent to Groq, and to Beyond Presence for video.
-- Demo users cannot see any real user's data.
+---
 
-## 9. Risks
+## 8. Out of Scope
 
-| Risk | Plan |
-|---|---|
-| Free video plan may stop a session before 5 minutes | Test early; shorten the video round or upgrade |
-| Demo visitors use up video minutes | Offer the text interview as a fallback |
-| Groq request limit is reached | Wait, retry and show a friendly message |
-| Scanned resume has no readable text | Ask for a text-based PDF |
+- Automated hiring decisions or candidate ranking
+- Facial expression, posture, or voice-emotion scoring
+- OCR for scanned/image-based PDFs
+- Email verification or password-reset flows
 
-## 10. Not included
-- Real hiring decisions
-- Judging face, voice or body language
-- Password reset and email verification
-- A mobile app
+---
 
-## 11. Future improvements
-- Downloadable scorecard
-- Difficulty levels
-- Sample answers
-- Score history
+## 9. Roadmap / Future Enhancements
 
-## 12. Success checklist
-- [ ] A new user can register, log in and finish an interview
-- [ ] Try Demo works in one click
-- [ ] Both text and video modes produce a scorecard
-- [ ] Every page has the same design
-- [ ] I can explain every file and feature
+- Apply `experience`, `difficulty`, and `interview_type` parameters directly to text-mode question generation and scoring prompts
+- Render the AI-recommended next portfolio project directly on the scorecard
+- Visualize historical score trends on the dashboard
+- Exportable / downloadable interview scorecard (PDF or Markdown)
+- Sample high-scoring answers for each question
